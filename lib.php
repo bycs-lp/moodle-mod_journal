@@ -881,10 +881,10 @@ function journal_print_user_entry($course, $user, $entry, $teachers, $grades, $c
     $userFullname = html_writer::tag('strong', fullname($user));
     if ($entry) {
         $userFullname .= ' ' . html_writer::tag(
-            'span',
-            get_string('lastedited') . ': ' . userdate($entry->modified),
-            ['class' => 'lastedit']
-        );
+                'span',
+                get_string('lastedited') . ': ' . userdate($entry->modified),
+                ['class' => 'lastedit']
+            );
     }
     $content .= html_writer::tag('td', $userFullname, ['class' => 'userfullname']);
     $content .= html_writer::end_tag('tr');
@@ -894,21 +894,28 @@ function journal_print_user_entry($course, $user, $entry, $teachers, $grades, $c
     $content .= html_writer::tag(
         'td',
         $entry ? journal_format_entry_text($entry, $course) : get_string('noentry', 'journal'),
-        ['colspan' => '2']
+        ['colspan' => '2', 'class' => 'entrytext']
     );
     $content .= html_writer::end_tag('tr');
 
-    // Feedback row if entry exists.
-    if ($entry) {
-        $content .= html_writer::start_tag('tr');
-        $teacher = $teachers[$entry->teacher] ?? $DB->get_record('user', ['id' => empty($entry->teacher) ? $USER->id : $entry->teacher]);
-        $content .= html_writer::tag(
-            'td',
-            empty($teacher) ? '' : $OUTPUT->user_picture($teacher, ['courseid' => $course->id, 'alttext' => true]),
-            ['class' => 'userpix', 'style' => 'border-top: 1px solid #dedede;']
-        );
+    $content .= html_writer::end_tag('table');
 
-        $feedbackSection = get_string('feedback') . ': ';
+    // Feedback section below the entry, inside the same wrapper but visually separated.
+    if ($entry) {
+        $content .= html_writer::start_div('journalentryfeedback');
+
+        $teacher = $teachers[$entry->teacher] ?? $DB->get_record('user', ['id' => empty($entry->teacher) ? $USER->id : $entry->teacher]);
+
+        // Feedback header with teacher picture.
+        $feedbackHeader = '';
+        if (!empty($teacher)) {
+            $feedbackHeader .= $OUTPUT->user_picture($teacher, ['courseid' => $course->id, 'alttext' => true, 'size' => 24]);
+            $feedbackHeader .= ' ';
+        }
+        $feedbackHeader .= html_writer::tag('strong', get_string('feedback'));
+        $content .= html_writer::div($feedbackHeader, 'journalfeedbackheader');
+
+        $feedbackSection = '';
         $gradinginfo = grade_get_grades($course->id, 'mod', 'journal', $entry->journal, [$user->id]);
 
         $attrs = [];
@@ -951,8 +958,10 @@ function journal_print_user_entry($course, $user, $entry, $teachers, $grades, $c
         }
         $feedbackSection .= $gradebookgradestr;
 
-        // Feedback text.
-        echo html_writer::label(fullname($user) . ' ' . get_string('feedback'), 'c' . $entry->id, true, ['class' => 'accesshide']);
+        $content .= html_writer::div($feedbackSection, 'journalfeedbackgrade');
+
+        // Feedback text — capture echo'd editor output into the $content buffer.
+        $content .= html_writer::label(fullname($user) . ' ' . get_string('feedback'), 'c' . $entry->id, true, ['class' => 'accesshide']);
 
         $draftitemid = 0;
         $feedbacktext = file_prepare_draft_area(
@@ -1012,36 +1021,34 @@ function journal_print_user_entry($course, $user, $entry, $teachers, $grades, $c
         $fpoptions['link'] = $linkoptions;
 
         $editor = editors_get_preferred_editor(FORMAT_HTML);
+
+        // The editor enqueues its JS via $PAGE->requires, no output buffering needed.
         $editor->use_editor(
             'c' . $entry->id . '[text]',
             $options,
             $fpoptions
         );
-        echo "<p><textarea id=\"c$entry->id[text]\" name=\"c$entry->id[text]\" rows=\"7\" $feedbackdisabledstr>";
-        p($feedbacktext);
-        echo '</textarea></p>';
 
-        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'c' . $entry->id . '[itemid]', 'value' => $draftitemid]);
+        $content .= '<p><textarea id="c' . $entry->id . '[text]" name="c' . $entry->id . '[text]" rows="7" ' . $feedbackdisabledstr . '>';
+        $content .= s($feedbacktext);
+        $content .= '</textarea></p>';
+
+        $content .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'c' . $entry->id . '[itemid]', 'value' => $draftitemid]);
 
         if ($feedbackdisabledstr != '') {
-            echo '<input type="hidden" name="c' . $entry->id . '" value="' . $feedbacktext . '"/>';
+            $content .= '<input type="hidden" name="c' . $entry->id . '" value="' . s($feedbacktext) . '"/>';
         }
 
-        $content .= html_writer::tag('td', $feedbackSection, ['style' => 'border-top: 1px solid #dedede;']);
-        $content .= html_writer::end_tag('tr');
+        $content .= html_writer::end_div(); // Close .journalentryfeedback.
+
+        // Feedback save button.
+        $content .= '<p class="feedbacksave">';
+        $content .= '<input type="button" data-cmid="' . $cmid . '" data-entryid="' . $entry->id . '" data-userid="' . $user->id . '" data-itemid="' . $draftitemid . '" ';
+        $content .= 'value="' . get_string('savefeedback', 'journal') . '" class="saveindividualfeedback btn btn-secondary m-t-1"/>';
+        $content .= '</p>';
     }
 
-    $content .= html_writer::end_tag('table');
-
-    // Feedback save button.
-    if ($entry) {
-        echo '<p class="feedbacksave" style="margin-top: -16px;">';
-        echo '<input type="button" data-cmid="' . $cmid . '" data-entryid="' . $entry->id . '" data-userid="' . $user->id . '" data-itemid="' . $draftitemid . '" ';
-        echo 'value="' . get_string('savefeedback', 'journal') . '" class="saveindividualfeedback btn btn-secondary m-t-1"/>';
-        echo '</p>';
-    }
-
-    $content .= html_writer::end_div();
+    $content .= html_writer::end_div(); // Close .journaluserentrywrapper.
 
     echo $content;
 }

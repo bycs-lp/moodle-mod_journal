@@ -112,3 +112,23 @@
     width: auto;
     margin-left: 0.5em;
 }
+#page-mod-journal-report .journalentryfeedback {
+    border-top: 2px solid #b0b0b0;
+    margin: 0 10px 10px 10px;
+    padding: 10px;
+    background-color: #f8f8f8;
+    border-radius: 0 0 0.8em 0.8em;
+}
+#page-mod-journal-report .journalfeedbackheader {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin-bottom: 0.5em;
+    font-size: 0.95em;
+}
+#page-mod-journal-report .journalfeedbackgrade {
+    margin-bottom: 0.5em;
+}
+#page-mod-journal-report .entrytext {
+    padding: 10px;
+}
